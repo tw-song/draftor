@@ -109,6 +109,10 @@ p {
   white-space: nowrap;
 }
 
+.brand-bubble p + p {
+  margin-top: 4px;
+}
+
 .brand-mark {
   display: block;
   width: 16px;
