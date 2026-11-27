@@ -1,9 +1,10 @@
-export type PromptKind = 'summary' | 'skills' | 'experience' | 'projects' | 'education'
+export type PromptKind = 'summary' | 'skills' | 'experience' | 'projects' | 'education' | 'signature' | 'to' | 'subject' | 'message'
 
 export type SectionPrompts = {
   kind: PromptKind
   hint?: string
   paragraph?: string
+  paragraphs?: readonly string[]
   lineLead?: string
   lineRest?: string
   chips?: readonly string[]
@@ -51,6 +52,26 @@ const PROMPTS: Record<string, SectionPrompts> = {
     lineLead: 'Degree and field',
     lineRest: 'School',
     hint: 'Name the degree and school. Add a GPA of 3.0 or higher only as a new graduate.',
+  },
+  signature: {
+    kind: 'signature',
+    paragraphs: ['Sincerely,', 'Your name'],
+    hint: 'The closing goes first, then your name. Add a photo or signature, or create one here.',
+  },
+  to: {
+    kind: 'to',
+    paragraph: 'name@example.com',
+    hint: 'Add addresses here, or leave this blank and add people in your mail app.',
+  },
+  subject: {
+    kind: 'subject',
+    paragraph: 'What this email is about',
+    hint: 'One line. The same subject goes out with every copy.',
+  },
+  message: {
+    kind: 'message',
+    paragraph: 'The note each person should read',
+    hint: 'Write it once. The downloaded draft keeps this wording.',
   },
 }
 

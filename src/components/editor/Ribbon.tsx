@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { EMAIL_CLIENTS, type EmailTarget } from '../../model/emailDraft'
 import { FONT_SIZES, FONTS, fontFace, type FontChoice } from '../../model/font'
 import type { Spacing } from '../../model/types'
 import { BrandButton } from '../brand/BrandButton'
@@ -31,6 +32,8 @@ type Props = {
   onConfirmReset: () => void
   onCancelReset: () => void
   onPrint: () => void
+  emailDraft: boolean
+  onDownloadEmail: (target: EmailTarget) => void
 }
 
 const TABS: { id: RibbonTab; label: string }[] = [
@@ -64,6 +67,7 @@ export function Ribbon(props: Props) {
         </div>
         <div className="titlebar-name">{props.documentName}</div>
         <div className="titlebar-end">
+          {props.emailDraft ? <DraftMenu onDownload={props.onDownloadEmail} /> : null}
           <button type="button" data-testid="print" onClick={props.onPrint}>
             Print
           </button>
@@ -127,6 +131,62 @@ export function Ribbon(props: Props) {
           </Group>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+function DraftMenu({ onDownload }: { onDownload: (target: EmailTarget) => void }) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function onPointer(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointer)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div className="draft-menu" ref={menuRef}>
+      <button
+        type="button"
+        data-testid="download-draft"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title="Download this email as a draft"
+        onClick={() => setOpen((current) => !current)}
+      >
+        Draft
+      </button>
+      {open ? (
+        <div className="draft-menu-panel" role="menu" aria-label="Mail apps">
+          {EMAIL_CLIENTS.map((client) => (
+            <button
+              key={client.id}
+              type="button"
+              role="menuitem"
+              data-testid={`download-${client.id}`}
+              title={client.detail}
+              onClick={() => {
+                setOpen(false)
+                onDownload(client.id)
+              }}
+            >
+              <span>{client.name}</span>
+              <span>{client.extension}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

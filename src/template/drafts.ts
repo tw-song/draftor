@@ -81,6 +81,43 @@ export const DRAFT_KINDS: readonly DraftKind[] = [
         detail: 'A paragraph for the ask and how to reach you.',
         child: 'paragraph',
       },
+      {
+        id: 'signature',
+        title: 'Signature',
+        detail: 'The closing word and your name, set under the letter.',
+        child: 'paragraph',
+      },
+    ],
+  },
+  {
+    id: 'email-mass',
+    name: 'Email mass',
+    summary: 'One email you can send to many people. Download it as a draft for Outlook, Gmail, iCloud, Yahoo, and other mail apps.',
+    recommendations: [
+      {
+        id: 'to',
+        title: 'To',
+        detail: 'Who receives it. Leave this blank if you will add people in your mail app.',
+        child: 'paragraph',
+      },
+      {
+        id: 'subject',
+        title: 'Subject',
+        detail: 'The subject line every copy uses.',
+        child: 'paragraph',
+      },
+      {
+        id: 'message',
+        title: 'Message',
+        detail: 'The note itself. Write the version you want each person to read.',
+        child: 'paragraph',
+      },
+      {
+        id: 'signature',
+        title: 'Signature',
+        detail: 'The closing word and your name, under the message.',
+        child: 'paragraph',
+      },
     ],
   },
   {
@@ -127,7 +164,7 @@ export const SHARED_TIPS: readonly { title: string; detail: string }[] = [
   },
   {
     title: 'Templates',
-    detail: 'Save a section, line, or entry and insert that block into a different document.',
+    detail: 'Copy a bubble into the library, edit it there, and paste it into another draft.',
   },
   {
     title: 'Pages',

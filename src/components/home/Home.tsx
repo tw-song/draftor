@@ -9,7 +9,7 @@ type Props = {
   onOpenTab: (id: string) => void
   onOpenSaved: (id: string) => void
   onDelete: (id: string) => void
-  onStart: (name: string, sections: readonly { title: string; child: Recommendation['child'] }[]) => void
+  onStart: (kindId: string, name: string, sections: readonly { title: string; child: Recommendation['child'] }[]) => void
 }
 
 export function Home({ tabs, saved, onOpenTab, onOpenSaved, onDelete, onStart }: Props) {
@@ -42,7 +42,7 @@ export function Home({ tabs, saved, onOpenTab, onOpenSaved, onDelete, onStart }:
     const sections = kind.recommendations
       .filter((item) => selected.includes(item.id))
       .map((item) => ({ title: `${item.title}:`, child: item.child }))
-    onStart(kind.name, sections)
+    onStart(kind.id, kind.name, sections)
   }
 
   return (

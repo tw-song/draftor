@@ -8,6 +8,8 @@ describe('section prompts', () => {
     expect(promptsForTitle('Experience:')?.bullets?.[1]).toBe('A concrete result, not a personal trait')
     expect(promptsForTitle('Skills:')?.chips?.[0]).toBe('Skill the posting names')
     expect(promptsForTitle('Education:')?.lineLead).toBe('Degree and field')
+    expect(promptsForTitle('Signature:')?.paragraphs).toEqual(['Sincerely,', 'Your name'])
+    expect(promptsForTitle('Subject:')?.paragraph).toBe('What this email is about')
     expect(promptsForTitle('Notes:')).toBeNull()
   })
 })

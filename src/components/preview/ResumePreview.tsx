@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { lineDisplayRest, pageRegion } from '../../model/document'
+import { signaturePlace } from '../../model/signaturePlace'
 import { pageDoesNotFit } from '../../model/fit'
 import { smallerFontSize } from '../../model/font'
 import type { WritingNote } from '../../model/writing'
-import type { Document, PageRegion, SectionChild, Spacing } from '../../model/types'
+import type { Document, PageRegion, SectionBlock, SectionChild, Spacing } from '../../model/types'
 import { WritingNotes } from './WritingNotes'
 
 const PAGE_PX = 11 * 96
@@ -249,47 +250,74 @@ function PreviewRegion({ doc, region }: { doc: Document; region: PageRegion }) {
       {showHeader && (doc.header.name || doc.header.contact || doc.header.links) ? (
         <header className="resume-header">
           {doc.header.name ? <p className="resume-name">{doc.header.name}</p> : null}
-          {doc.header.contact ? <p>{doc.header.contact}</p> : null}
-          {doc.header.links ? <p className="resume-links">{doc.header.links}</p> : null}
+          {doc.header.contact ? <p className="resume-lines">{doc.header.contact}</p> : null}
+          {doc.header.links ? <p className="resume-links resume-lines">{doc.header.links}</p> : null}
         </header>
       ) : null}
       {sections.map((section) => (
         <section key={section.id}>
           <h2>{section.title}</h2>
-          {section.children.map((child) => (
-            <PreviewChild key={child.id} child={child} />
+          {section.children.map((child, index) => (
+            <PreviewChild key={child.id} child={child} mark={index === 0 ? section.mark : undefined} />
           ))}
+          {section.children.length === 0 && section.mark ? <MarkImage mark={section.mark} /> : null}
         </section>
       ))}
     </>
   )
 }
 
-function PreviewChild({ child }: { child: SectionChild }) {
-  if (child.type === 'paragraph') return <p>{child.text}</p>
+function PreviewChild({ child, mark }: { child: SectionChild; mark?: SectionBlock['mark'] }) {
+  const image = mark ? <MarkImage mark={mark} /> : null
+  if (child.type === 'paragraph') {
+    return (
+      <>
+        <p>{child.text}</p>
+        {image}
+      </>
+    )
+  }
   if (child.type === 'line') {
     return (
-      <p>
-        <strong>{child.lead}</strong>
-        {lineDisplayRest(child)}
-      </p>
+      <>
+        <p>
+          <strong>{child.lead}</strong>
+          {lineDisplayRest(child)}
+        </p>
+        {image}
+      </>
     )
   }
   return (
-    <div className="resume-entry">
-      <p>
-        <strong>{child.lead}</strong>
-        {child.rest}
-      </p>
-      {child.bullets.some((bullet) => bullet.text.trim()) ? (
-        <ul>
-          {child.bullets
-            .filter((bullet) => bullet.text.trim())
-            .map((bullet) => (
-              <li key={bullet.id}>{bullet.text}</li>
-            ))}
-        </ul>
-      ) : null}
-    </div>
+    <>
+      <div className="resume-entry">
+        <p>
+          <strong>{child.lead}</strong>
+          {child.rest}
+        </p>
+        {child.bullets.some((bullet) => bullet.text.trim()) ? (
+          <ul>
+            {child.bullets
+              .filter((bullet) => bullet.text.trim())
+              .map((bullet) => (
+                <li key={bullet.id}>{bullet.text}</li>
+              ))}
+          </ul>
+        ) : null}
+      </div>
+      {image}
+    </>
+  )
+}
+
+function MarkImage({ mark }: { mark: NonNullable<SectionBlock['mark']> }) {
+  if (!mark.src.startsWith('data:image/')) return null
+  const place = signaturePlace(mark)
+  const x = Math.max(0, place.x)
+  const y = Math.max(0, place.y)
+  return (
+    <span className="signature-slot" style={{ paddingLeft: x, paddingTop: y }}>
+      <img className={mark.kind === 'photo' ? 'signature-image is-photo' : 'signature-image'} src={mark.src} alt="" />
+    </span>
   )
 }

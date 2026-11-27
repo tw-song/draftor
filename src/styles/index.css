@@ -164,7 +164,7 @@ p {
 }
 
 .home-kinds {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   margin-top: 28px;
 }
 
@@ -356,6 +356,41 @@ p {
 
 .titlebar-end {
   justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.draft-menu {
+  position: relative;
+}
+
+.draft-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  padding: 6px;
+  background: #1b1b1b;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.draft-menu-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.draft-menu-panel button span:last-child {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .wordmark {
@@ -670,7 +705,7 @@ p {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(340px, 720px);
+  grid-template-columns: minmax(340px, 1fr);
   gap: 16px;
   align-items: start;
   padding: 16px;
@@ -681,11 +716,43 @@ p {
 }
 
 .workspace[data-preview='off'][data-library='on'] {
-  grid-template-columns: minmax(340px, 720px) 300px;
+  grid-template-columns: minmax(340px, 1fr) 300px;
 }
 
 .workspace[data-preview='on'][data-library='on'] {
   grid-template-columns: minmax(320px, 1fr) 300px 300px;
+}
+
+.keep-drafts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.keep-drafts p {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.keep-drafts button {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.keep-drafts button.ghost {
+  color: var(--muted);
 }
 
 .library {
@@ -762,6 +829,35 @@ p {
   box-shadow: inset 0 0 0 1px var(--focus);
 }
 
+.library-edit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.library-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.library-edit input,
+.library-edit textarea {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
 .library-kind,
 .library-current {
   color: var(--muted);
@@ -800,12 +896,41 @@ p {
   text-transform: uppercase;
 }
 
-.region-hint,
-.region-empty {
+.region-hint {
   margin: -4px 0 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.region-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.region.is-empty {
+  cursor: pointer;
+}
+
+.region.is-empty .region-add {
+  flex: 1;
+  min-height: 72px;
+  border-color: transparent;
+}
+
+.region-add:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 
 .place-select {
@@ -850,7 +975,8 @@ p {
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 6px;
 }
 
@@ -858,6 +984,7 @@ p {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   width: 22px;
   height: 22px;
   padding: 0;
@@ -869,9 +996,14 @@ p {
   line-height: 1;
 }
 
+.tool.wide {
+  width: auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
 .tool.labeled {
   gap: 5px;
-  padding: 0 7px;
   color: var(--text);
 }
 
@@ -882,6 +1014,143 @@ p {
 
 .tool.drag:active {
   cursor: grabbing;
+}
+
+.emoji-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.emoji-field.is-inline {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+}
+
+.emoji-field:focus-within .editable,
+.emoji-field:hover .editable {
+  padding-right: 28px;
+}
+
+.emoji-picker {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.emoji-field:hover .emoji-picker,
+.emoji-field:focus-within .emoji-picker,
+.emoji-picker:has(.emoji-panel) {
+  pointer-events: auto;
+}
+
+.emoji-open {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.emoji-field:focus-within .emoji-open,
+.emoji-field:hover .emoji-open,
+.emoji-picker:has(.emoji-panel) .emoji-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.emoji-open:hover,
+.emoji-open[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.emoji-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(280px, 70vw);
+  padding: 8px;
+  background: #1b1b1b;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.emoji-panel.is-above {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.emoji-search {
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #111;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.emoji-results {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.emoji-results h3 {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.emoji-results section:first-child h3 {
+  margin-top: 0;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.emoji-choice {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.emoji-choice:hover {
+  background: var(--hover);
+}
+
+.emoji-empty {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .stack .editable {
@@ -922,22 +1191,35 @@ p {
 
 .pipe-line {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.pipe-row {
+  display: flex;
   flex-wrap: wrap;
-  gap: 4px 0;
-  align-items: baseline;
+  align-items: stretch;
+  gap: 6px;
 }
 
 .pipe-part {
-  display: inline-flex;
-  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 180px;
+  min-width: 0;
   max-width: 100%;
+  background: var(--card-nested);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px 6px;
 }
 
-.pipe-sep {
-  white-space: pre;
-  color: var(--muted);
-  font-family: var(--doc-font);
-  font-size: var(--doc-size);
+.pipe-part .emoji-field {
+  flex: 1 1 90px;
+  min-width: 90px;
 }
 
 .stack .editable.inline {
@@ -971,6 +1253,154 @@ p {
 .section-hint {
   margin: 0 0 8px;
   color: var(--muted);
+  font-size: 12px;
+}
+
+.signature-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.signature-preview {
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.signature-frame {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  padding: 14px 16px;
+  overflow: hidden;
+  border-radius: 8px;
+  background-color: transparent;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.16) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.16) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.16) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.16) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+
+.signature-preview img,
+.signature-pad canvas,
+.signature-pad video {
+  display: block;
+  width: min(100%, 420px);
+  max-height: 160px;
+  object-fit: contain;
+  image-rendering: auto;
+  border-radius: 8px;
+}
+
+.signature-preview img {
+  width: auto;
+  max-width: min(220px, 100%);
+  max-height: 96px;
+  background: transparent;
+  border-radius: 0;
+}
+
+.signature-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 280px);
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+.signature-sliders label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.signature-sliders input {
+  width: 100%;
+  margin: 0;
+}
+
+.signature-sliders button {
+  align-self: flex-start;
+}
+
+.signature-pad canvas {
+  height: 140px;
+  touch-action: none;
+  cursor: crosshair;
+  background-color: #f7f7f7;
+  background-image:
+    linear-gradient(45deg, #e6e6e6 25%, transparent 25%),
+    linear-gradient(-45deg, #e6e6e6 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e6e6e6 75%),
+    linear-gradient(-45deg, transparent 75%, #e6e6e6 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+
+.signature-actions,
+.signature-pad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.signature-actions {
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.signature-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.signature-actions p {
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.signature-actions button,
+.signature-pad-actions button,
+.signature-preview button {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.signature-actions button:hover,
+.signature-pad-actions button:hover,
+.signature-preview button:hover {
+  background: var(--hover);
+}
+
+.signature-error {
+  margin: 0;
+  color: #e7b3b3;
   font-size: 12px;
 }
 
@@ -1166,6 +1596,180 @@ p {
   font-size: 11px;
 }
 
+.mail-clients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.mail-clients button {
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.mail-clients button[aria-checked='true'] {
+  background: #2a2a2a;
+  border-color: #5a5a5a;
+  color: var(--text);
+}
+
+.mail-compose {
+  overflow: hidden;
+  border: 1px solid #d7d7d7;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f1f1f;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+}
+
+.mail-compose-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #f3f3f3;
+  color: #3b3b3b;
+  font-size: 12px;
+}
+
+.mail-compose-bar strong {
+  font-size: 13px;
+}
+
+.mail-fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.mail-field {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 10px;
+  border-top: 1px solid #ececec;
+}
+
+.mail-field span {
+  color: #6b6b6b;
+  font-size: 12px;
+}
+
+.mail-field p,
+.mail-body p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mail-field p.is-empty {
+  min-height: 1em;
+}
+
+.mail-body {
+  min-height: 140px;
+  padding: 12px 10px 16px;
+  overflow: hidden;
+  border-top: 1px solid #ececec;
+  font-family: var(--doc-font);
+  font-size: var(--doc-size);
+  line-height: 1.45;
+}
+
+.signature-slot {
+  display: block;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.mail-blank {
+  color: #8a8a8a;
+}
+
+.mail-compose .signature-image {
+  display: block;
+  width: auto;
+  max-width: min(180px, 100%);
+  max-height: 72px;
+  object-fit: contain;
+}
+
+.mail-compose .signature-image.is-photo {
+  max-width: 96px;
+  max-height: 96px;
+  border-radius: 4px;
+}
+
+.mail-compose[data-client='outlook'] {
+  border-radius: 2px;
+  border-color: #c8c8c8;
+  font-family: "Segoe UI", sans-serif;
+}
+
+.mail-compose[data-client='outlook'] .mail-compose-bar {
+  background: #fff;
+  color: #242424;
+  border-bottom: 1px solid #edebe9;
+}
+
+.mail-compose[data-client='gmail'] {
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.mail-compose[data-client='gmail'] .mail-compose-bar {
+  background: #f2f6fc;
+  color: #202124;
+}
+
+.mail-compose[data-client='icloud'] {
+  border-color: #d2d2d7;
+  border-radius: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.mail-compose[data-client='icloud'] .mail-compose-bar {
+  background: #f5f5f7;
+  color: #1d1d1f;
+}
+
+.mail-compose[data-client='icloud'] .mail-compose-bar strong {
+  color: #0071e3;
+}
+
+.mail-compose[data-client='yahoo'] .mail-compose-bar {
+  background: #6001d2;
+  color: #fff;
+}
+
+.mail-compose[data-client='thunderbird'] {
+  border-radius: 4px;
+  border-color: #c1c1c1;
+  font-family: "Segoe UI", sans-serif;
+}
+
+.mail-compose[data-client='thunderbird'] .mail-compose-bar {
+  background: #f0f0f0;
+  color: #1a1a1a;
+}
+
+.mail-compose[data-client='aol'] .mail-compose-bar {
+  background: #141b4d;
+  color: #fff;
+}
+
+.mail-compose[data-client='aol'] .mail-compose-bar strong {
+  color: #ffcc33;
+}
+
 .preview-close {
   width: 22px;
   height: 22px;
@@ -1334,12 +1938,28 @@ button.preview-thumb {
   color: #0563c1;
 }
 
+.resume-lines {
+  white-space: pre-line;
+}
+
 .resume h2 {
   font-size: 1em;
   font-weight: 700;
   border-bottom: 0.75pt solid #000;
   margin: 8pt 0 1pt;
   padding-bottom: 1pt;
+}
+
+.resume .signature-image {
+  display: block;
+  width: auto;
+  max-width: min(2.4in, 100%);
+  max-height: 0.8in;
+  object-fit: contain;
+}
+
+.resume .signature-image.is-photo {
+  max-height: 1.25in;
 }
 
 .resume p,
@@ -1385,6 +2005,7 @@ button.preview-thumb {
   .library,
   .stack-column,
   .preview-window-head,
+  .mail-clients,
   .preview-lightbox,
   .writing-notes,
   .fit-flag,

@@ -10,6 +10,7 @@ import {
   reorderChips,
   reorderSections,
   setPageRegion,
+  setSectionMark,
   updateBullet,
   withPromptBlocks,
 } from './document'
@@ -155,6 +156,23 @@ describe('blank document', () => {
     const filled = withPromptBlocks(doc)
     expect(filled).toBe(doc)
   })
+
+  it('splits a signature into a closing and a name', () => {
+    const doc = createDraftDocument([{ title: 'Signature:', child: 'paragraph' }])
+    expect(doc.sections[0]?.children).toHaveLength(2)
+    expect(doc.sections[0]?.children.every((child) => child.type === 'paragraph' && child.text === '')).toBe(true)
+  })
+
+  it('stores a photo or signature on the signature section', () => {
+    const doc = createDraftDocument([{ title: 'Signature:', child: 'paragraph' }])
+    const id = doc.sections[0]?.id
+    if (!id) throw new Error('missing signature')
+    const mark = { kind: 'signature' as const, src: 'data:image/png;base64,aaaa' }
+    const next = setSectionMark(doc, id, mark)
+    expect(next.sections[0]?.mark).toEqual(mark)
+    expect(doc.sections[0]?.mark).toBeUndefined()
+    expect(setSectionMark(next, id, null).sections[0]?.mark).toBeUndefined()
+  })
 })
 
 describe('reordering', () => {
@@ -241,8 +259,14 @@ describe('document changes', () => {
     const next = addSection(createBlankDocument())
     expect(next.sections).toHaveLength(1)
     expect(next.sections[0]?.title).toBe('New section:')
+    expect(next.sections[0]?.region).toBe('body')
     expect(next.sections[0]?.children).toHaveLength(1)
     expect(next.sections[0]?.children[0]).toMatchObject({ type: 'paragraph', text: '' })
+  })
+
+  it('adds a section into the footer when that region is chosen', () => {
+    const next = addSection(createBlankDocument(), 'footer')
+    expect(next.sections[0]?.region).toBe('footer')
   })
 
   it('edits a bullet without changing a fresh blank document', () => {

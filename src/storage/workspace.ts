@@ -1,6 +1,6 @@
 import { createBlankDocument } from '../model/document'
 import { parseFontChoice, type FontChoice } from '../model/font'
-import type { Document, SectionBlock, SectionChild, Spacing } from '../model/types'
+import type { Document, HeaderBlock, SectionBlock, SectionChild, Spacing } from '../model/types'
 
 const DOC_KEY = 'draftor.document.v2'
 const DOCS_KEY = 'draftor.documents.v1'
@@ -11,10 +11,14 @@ const TEMPLATES_KEY = 'draftor.blockTemplates.v1'
 const SPACING_KEY = 'draftor.spacing.v1'
 const PREVIEW_KEY = 'draftor.preview.v2'
 const FONT_KEY = 'draftor.font.v1'
+const SAVED_AT_KEY = 'draftor.savedAt.v1'
 const LEGACY_KEYS = ['draftor.document.v1', 'draftor.dismissed.v1', 'draftor.applied.v1']
 const CACHE_NAME = 'draftor-drafts'
 const CACHE_URL = 'https://draftor.local/workspace'
-const COOKIE_NAME = 'draftor_workspace'
+const COOKIE_PREFIX = 'draftor_ws_'
+const LEGACY_COOKIE = 'draftor_workspace'
+const COOKIE_CHUNK = 3200
+const COOKIE_LIMIT = 20
 
 export type SavedDocument = {
   id: string
@@ -27,12 +31,13 @@ export type DraftTab = {
   name: string
   doc: Document
   baseline: Document | null
+  kind?: string
 }
 
 export type BlockTemplate = {
   id: string
   name: string
-  block: SectionBlock | SectionChild
+  block: HeaderBlock | SectionBlock | SectionChild
 }
 
 export type Workspace = {
@@ -40,6 +45,7 @@ export type Workspace = {
   currentId: string
   saved: SavedDocument[]
   templates: BlockTemplate[]
+  savedAt?: number
 }
 
 function clearLegacyDraft(): void {
@@ -51,39 +57,28 @@ function clearLegacyDraft(): void {
 }
 
 export function hasLocalDraft(): boolean {
-  return readJson(TABS_KEY) != null || readJson(DOCS_KEY) != null || readJson(DOC_KEY) != null || readCookieWorkspace() != null
+  return workspaceWeight(loadWorkspace()) > 0
+}
+
+export function workspaceWeight(workspace: Workspace): number {
+  return workspace.tabs.length + workspace.saved.length + workspace.templates.length
+}
+
+export function chooseWorkspace(primary: Workspace, extra: Workspace | null): Workspace {
+  if (!extra || extra === primary) return primary
+  const primaryAt = primary.savedAt ?? 0
+  const extraAt = extra.savedAt ?? 0
+  const primaryWeight = workspaceWeight(primary)
+  const extraWeight = workspaceWeight(extra)
+  if (primaryAt > 0 && extraAt > 0) return primaryAt >= extraAt ? primary : extra
+  if (primaryAt > 0) return primaryWeight === 0 && extraWeight > 0 ? extra : primary
+  if (extraAt > 0) return extraWeight === 0 && primaryWeight > 0 ? primary : extra
+  return extraWeight > primaryWeight ? extra : primary
 }
 
 export function loadWorkspace(): Workspace {
   clearLegacyDraft()
-  const templates = parseTemplates(readJson(TEMPLATES_KEY))
-  const rawTabs = readJson(TABS_KEY)
-  const currentRaw = readJson(CURRENT_KEY)
-  if (Array.isArray(rawTabs)) {
-    const storedTabs = parseTabs(rawTabs)
-    const savedDocs = parseDocuments(readJson(SAVED_KEY))
-    if (storedTabs.length === 0) return { tabs: [], currentId: '', saved: savedDocs, templates }
-    return finishWorkspace(storedTabs, savedDocs, currentRaw, templates)
-  }
-  const fromCookie = readCookieWorkspace()
-  if (fromCookie) return { ...fromCookie, templates: fromCookie.templates.length > 0 ? fromCookie.templates : templates }
-  const legacyDocs = parseDocuments(readJson(DOCS_KEY))
-  if (legacyDocs.length > 0) {
-    return finishWorkspace(
-      legacyDocs.map((item) => ({ ...item, baseline: structuredClone(item.doc) })),
-      legacyDocs,
-      currentRaw,
-      templates,
-    )
-  }
-  const legacy = parseDocument(readJson(DOC_KEY))
-  const doc = legacy ?? createBlankDocument()
-  return {
-    tabs: [{ id: 'doc-1', name: 'Untitled', doc, baseline: legacy ? structuredClone(doc) : null }],
-    currentId: 'doc-1',
-    saved: legacy ? [{ id: 'doc-1', name: 'Untitled', doc: structuredClone(doc) }] : [],
-    templates,
-  }
+  return chooseWorkspace(readStoredWorkspace(), readCookieWorkspace())
 }
 
 export async function loadCachedWorkspace(): Promise<Workspace | null> {
@@ -99,11 +94,13 @@ export async function loadCachedWorkspace(): Promise<Workspace | null> {
 }
 
 export function saveWorkspace(workspace: Workspace): void {
-  writeJson(TABS_KEY, workspace.tabs)
-  writeJson(SAVED_KEY, workspace.saved)
-  writeJson(CURRENT_KEY, workspace.currentId)
-  writeJson(TEMPLATES_KEY, workspace.templates)
-  const current = workspace.tabs.find((item) => item.id === workspace.currentId)
+  const stamped = { ...workspace, savedAt: Date.now() }
+  writeJson(TABS_KEY, stamped.tabs)
+  writeJson(SAVED_KEY, stamped.saved)
+  writeJson(CURRENT_KEY, stamped.currentId)
+  writeJson(TEMPLATES_KEY, stamped.templates)
+  writeJson(SAVED_AT_KEY, stamped.savedAt)
+  const current = stamped.tabs.find((item) => item.id === stamped.currentId)
   if (current) writeJson(DOC_KEY, current.doc)
   else {
     try {
@@ -112,8 +109,29 @@ export function saveWorkspace(workspace: Workspace): void {
       // Ignore private-mode storage failures.
     }
   }
-  writeCookieBackup(workspace)
-  void writeCache(workspace)
+  const cookieFits = writeCookieBackup(stamped)
+  void writeCache(stamped).then((cached) => {
+    if (cached && !cookieFits) clearCookieBackup()
+  })
+}
+
+export async function storagePersistence(): Promise<'granted' | 'needed' | 'unsupported'> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist || !navigator.storage.persisted) return 'unsupported'
+  try {
+    if (await navigator.storage.persisted()) return 'granted'
+    return 'needed'
+  } catch {
+    return 'unsupported'
+  }
+}
+
+export async function keepDraftsOnThisComputer(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false
+  try {
+    return await navigator.storage.persist()
+  } catch {
+    return false
+  }
 }
 
 export function loadSpacing(): Spacing {
@@ -164,6 +182,42 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
+function readStoredWorkspace(): Workspace {
+  const templates = parseTemplates(readJson(TEMPLATES_KEY))
+  const rawTabs = readJson(TABS_KEY)
+  const currentRaw = readJson(CURRENT_KEY)
+  const stamp = readJson(SAVED_AT_KEY)
+  const savedAt = typeof stamp === 'number' ? stamp : undefined
+  if (Array.isArray(rawTabs)) {
+    const storedTabs = parseTabs(rawTabs)
+    const savedDocs = parseDocuments(readJson(SAVED_KEY))
+    if (storedTabs.length === 0) return { tabs: [], currentId: '', saved: savedDocs, templates, savedAt }
+    return { ...finishWorkspace(storedTabs, savedDocs, currentRaw, templates), savedAt }
+  }
+  const legacyDocs = parseDocuments(readJson(DOCS_KEY))
+  if (legacyDocs.length > 0) {
+    return {
+      ...finishWorkspace(
+        legacyDocs.map((item) => ({ ...item, baseline: structuredClone(item.doc) })),
+        legacyDocs,
+        currentRaw,
+        templates,
+      ),
+      savedAt,
+    }
+  }
+  const legacy = parseDocument(readJson(DOC_KEY))
+  if (!legacy && templates.length === 0) return { tabs: [], currentId: '', saved: [], templates, savedAt }
+  const doc = legacy ?? createBlankDocument()
+  return {
+    tabs: [{ id: 'doc-1', name: 'Untitled', doc, baseline: legacy ? structuredClone(doc) : null }],
+    currentId: 'doc-1',
+    saved: legacy ? [{ id: 'doc-1', name: 'Untitled', doc: structuredClone(doc) }] : [],
+    templates,
+    savedAt,
+  }
+}
+
 function finishWorkspace(
   tabs: DraftTab[],
   saved: SavedDocument[],
@@ -177,10 +231,17 @@ function finishWorkspace(
 function parseWorkspace(value: unknown): Workspace | null {
   if (!isRecord(value)) return null
   const tabs = parseTabs(value.tabs)
-  if (tabs.length === 0) return null
+  if (tabs.length === 0 && parseDocuments(value.saved).length === 0 && parseTemplates(value.templates).length === 0) return null
   const saved = parseDocuments(value.saved)
   const templates = parseTemplates(value.templates)
-  return finishWorkspace(tabs, saved, value.currentId, templates)
+  if (tabs.length === 0) {
+    return { tabs: [], currentId: '', saved, templates, savedAt: stampOf(value) }
+  }
+  return { ...finishWorkspace(tabs, saved, value.currentId, templates), savedAt: stampOf(value) }
+}
+
+function stampOf(value: Record<string, unknown>): number | undefined {
+  return typeof value.savedAt === 'number' ? value.savedAt : undefined
 }
 
 function parseTabs(value: unknown): DraftTab[] {
@@ -191,43 +252,66 @@ function parseTabs(value: unknown): DraftTab[] {
     const doc = parseDocument(item.doc)
     if (!doc) continue
     const baseline = item.baseline === null ? null : parseDocument(item.baseline)
-    tabs.push({ id: item.id, name: item.name, doc, baseline })
+    const kind = typeof item.kind === 'string' ? item.kind : undefined
+    tabs.push({ id: item.id, name: item.name, doc, baseline, kind })
   }
   return tabs
 }
 
 function readCookieWorkspace(): Workspace | null {
   if (typeof document === 'undefined') return null
-  const parts = document.cookie.split('; ')
-  const raw = parts.find((part) => part.startsWith(`${COOKIE_NAME}=`))
-  if (!raw) return null
+  const pairs = document.cookie.split('; ').filter(Boolean)
+  const chunks = pairs
+    .map((part) => {
+      const index = part.indexOf('=')
+      return { name: part.slice(0, index), value: part.slice(index + 1) }
+    })
+    .filter((part) => part.name.startsWith(COOKIE_PREFIX))
+    .sort((a, b) => Number(a.name.slice(COOKIE_PREFIX.length)) - Number(b.name.slice(COOKIE_PREFIX.length)))
+  const encoded = chunks.map((part) => part.value).join('')
+  const legacy = pairs.find((part) => part.startsWith(`${LEGACY_COOKIE}=`))
+  const payload = encoded || (legacy ? legacy.slice(LEGACY_COOKIE.length + 1) : '')
+  if (!payload) return null
   try {
-    return parseWorkspace(JSON.parse(decodeURIComponent(raw.slice(COOKIE_NAME.length + 1))))
+    return parseWorkspace(JSON.parse(decodeURIComponent(payload)))
   } catch {
     return null
   }
 }
 
-function writeCookieBackup(workspace: Workspace): void {
-  if (typeof document === 'undefined') return
-  const json = JSON.stringify(workspace)
-  if (encodeURIComponent(json).length > 3500) {
-    document.cookie = `${COOKIE_NAME}=; path=/; max-age=0; samesite=lax`
-    return
+function writeCookieBackup(workspace: Workspace): boolean {
+  if (typeof document === 'undefined') return false
+  const encoded = encodeURIComponent(JSON.stringify(workspace))
+  if (encoded.length > COOKIE_CHUNK * COOKIE_LIMIT) return false
+  for (let index = 0; index < COOKIE_LIMIT; index += 1) expireCookie(`${COOKIE_PREFIX}${index}`)
+  expireCookie(LEGACY_COOKIE)
+  for (let start = 0, index = 0; start < encoded.length; start += COOKIE_CHUNK, index += 1) {
+    document.cookie = `${COOKIE_PREFIX}${index}=${encoded.slice(start, start + COOKIE_CHUNK)}; path=/; max-age=31536000; samesite=lax`
   }
-  document.cookie = `${COOKIE_NAME}=${encodeURIComponent(json)}; path=/; max-age=31536000; samesite=lax`
+  return true
 }
 
-async function writeCache(workspace: Workspace): Promise<void> {
-  if (typeof window === 'undefined' || !('caches' in window)) return
+function clearCookieBackup(): void {
+  if (typeof document === 'undefined') return
+  for (let index = 0; index < COOKIE_LIMIT; index += 1) expireCookie(`${COOKIE_PREFIX}${index}`)
+  expireCookie(LEGACY_COOKIE)
+}
+
+function expireCookie(name: string): void {
+  document.cookie = `${name}=; path=/; max-age=0; samesite=lax`
+}
+
+async function writeCache(workspace: Workspace): Promise<boolean> {
+  if (typeof window === 'undefined' || !('caches' in window)) return false
   try {
     const cache = await caches.open(CACHE_NAME)
     await cache.put(
       CACHE_URL,
       new Response(JSON.stringify(workspace), { headers: { 'Content-Type': 'application/json' } }),
     )
+    return true
   } catch {
-    // Ignore private-mode cache failures. localStorage still holds the drafts.
+    return false
   }
 }
 
@@ -248,6 +332,10 @@ function parseTemplates(value: unknown): BlockTemplate[] {
   const templates: BlockTemplate[] = []
   for (const item of value) {
     if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') continue
+    if (isHeader(item.block)) {
+      templates.push({ id: item.id, name: item.name, block: item.block as HeaderBlock })
+      continue
+    }
     if (isSection(item.block)) {
       templates.push({ id: item.id, name: item.name, block: item.block as SectionBlock })
       continue

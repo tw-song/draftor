@@ -3,16 +3,19 @@ import { DraftTabs } from '../components/editor/DraftTabs'
 import { Home } from '../components/home/Home'
 import { LibraryPanel } from '../components/library/LibraryPanel'
 import { Page } from '../components/editor/Page'
+import { EmailPreview } from '../components/preview/EmailPreview'
 import { DocumentFit, FitFlag, ResumePreview } from '../components/preview/ResumePreview'
 import { Ribbon, type RibbonTab } from '../components/editor/Ribbon'
+import { KeepDrafts } from '../components/storage/KeepDrafts'
 import { addSection, createBlankDocument, createDraftDocument, findBlock, insertSavedBlock, withPromptBlocks } from '../model/document'
+import { emailDraftFile, type EmailTarget } from '../model/emailDraft'
 import { applyWriting } from '../model/writing'
 import { commitHistory, createHistory, redoHistory, undoHistory, type HistoryState } from '../model/history'
 import { fontFace, type FontChoice } from '../model/font'
-import { defaultTemplateName, isUnsaved, uniqueName } from '../model/library'
+import { blockPlainText, defaultTemplateName, isUnsaved, uniqueName } from '../model/library'
 import type { Document, Spacing } from '../model/types'
 import {
-  hasLocalDraft,
+  chooseWorkspace,
   loadCachedWorkspace,
   loadFont,
   loadPreview,
@@ -75,7 +78,7 @@ export default function App() {
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmCloseId, setConfirmCloseId] = useState<string | null>(null)
-  const [storageReady, setStorageReady] = useState(hasLocalDraft)
+  const [storageReady, setStorageReady] = useState(false)
   const [view, setView] = useState<'home' | 'editor'>('home')
 
   const active = tabs.find((tab) => tab.id === currentId) ?? tabs[0]
@@ -122,24 +125,23 @@ export default function App() {
   }, [currentId, doc, tabs])
 
   useEffect(() => {
-    if (storageReady) return
     let cancel = false
     loadCachedWorkspace().then((cached) => {
       if (cancel) return
-      if (cached && cached.tabs.length > 0) {
-        const shaped = shapeWorkspace(cached)
-        setTabs(shaped.tabs)
-        setSaved(shaped.saved)
-        setTemplates(shaped.templates)
-        setCurrentId(shaped.currentId)
-        dispatch({ type: 'replace', doc: currentTab(shaped).doc })
+      const best = shapeWorkspace(chooseWorkspace(session, cached))
+      if (best !== session) {
+        setTabs(best.tabs)
+        setSaved(best.saved)
+        setTemplates(best.templates)
+        setCurrentId(best.currentId)
+        dispatch({ type: 'replace', doc: currentTab(best).doc })
       }
       setStorageReady(true)
     })
     return () => {
       cancel = true
     }
-  }, [storageReady])
+  }, [session])
 
   useEffect(() => {
     if (!storageReady) return
@@ -189,13 +191,14 @@ export default function App() {
     setConfirmCloseId(null)
   }
 
-  function startDraft(name: string, sections: readonly { title: string; child: 'paragraph' | 'line' | 'entry' }[]) {
+  function startDraft(kind: string, name: string, sections: readonly { title: string; child: 'paragraph' | 'line' | 'entry' }[]) {
     const createdDoc = createDraftDocument(sections)
     const created: DraftTab = {
       id: crypto.randomUUID(),
       name: uniqueName(name, tabs.map((tab) => tab.name)),
       doc: createdDoc,
       baseline: null,
+      kind,
     }
     setTabs((current) => [...current, created])
     setCurrentId(created.id)
@@ -203,6 +206,18 @@ export default function App() {
     setView('editor')
     setConfirmReset(false)
     setConfirmCloseId(null)
+  }
+
+  function downloadEmail(target: EmailTarget) {
+    const file = emailDraftFile(doc, active?.name || 'Email mass', target)
+    const url = URL.createObjectURL(new Blob([file.contents], { type: 'message/rfc822;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = file.filename
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
   }
 
   function openEditor(id: string) {
@@ -293,6 +308,8 @@ export default function App() {
       name: defaultTemplateName(block),
       block: structuredClone(block),
     }
+    const text = blockPlainText(block)
+    if (text) void navigator.clipboard?.writeText(text).catch(() => undefined)
     setTemplates((current) => [template, ...current])
     setLibraryOpen(true)
   }
@@ -302,9 +319,14 @@ export default function App() {
     setConfirmReset(false)
   }
 
+  if (!storageReady) {
+    return <div className="app" aria-busy="true" aria-label="Opening drafts" />
+  }
+
   if (view === 'home') {
     return (
       <div className="app">
+        <KeepDrafts />
         <Home
           tabs={tabs}
           saved={saved}
@@ -328,6 +350,7 @@ export default function App() {
 
   return (
     <div className="app" style={documentStyle}>
+      <KeepDrafts />
       <DocumentFit
         doc={doc}
         spacing={spacing}
@@ -364,6 +387,8 @@ export default function App() {
           onConfirmReset={reset}
           onCancelReset={() => setConfirmReset(false)}
           onPrint={() => window.print()}
+          emailDraft={active?.kind === 'email-mass'}
+          onDownloadEmail={downloadEmail}
         />
         <DraftTabs
           tabs={tabs}
@@ -379,17 +404,21 @@ export default function App() {
       </div>
       <div className="workspace" data-preview={showPreview ? 'on' : 'off'} data-library={libraryOpen ? 'on' : 'off'}>
         <main className="stack-column">
-          {showPreview ? null : <FitFlag fit={fit} />}
+          {showPreview || active?.kind === 'email-mass' ? null : <FitFlag fit={fit} />}
           <Page doc={doc} onChange={commit} onSaveTemplate={saveTemplate} />
         </main>
-        <ResumePreview
-          doc={doc}
-          spacing={spacing}
-          hidden={!showPreview}
-          fit={fit}
-          onHide={() => setShowPreview(false)}
-          onApplyNote={(note) => commit(applyWriting(doc, note))}
-        />
+        {active?.kind === 'email-mass' ? (
+          <EmailPreview doc={doc} hidden={!showPreview} onHide={() => setShowPreview(false)} onApplyNote={(note) => commit(applyWriting(doc, note))} />
+        ) : (
+          <ResumePreview
+            doc={doc}
+            spacing={spacing}
+            hidden={!showPreview}
+            fit={fit}
+            onHide={() => setShowPreview(false)}
+            onApplyNote={(note) => commit(applyWriting(doc, note))}
+          />
+        )}
         {libraryOpen ? (
           <LibraryPanel
             tabs={tabs}
@@ -406,6 +435,9 @@ export default function App() {
               setTemplates((current) => current.map((item) => (item.id === id ? { ...item, name } : item)))
             }
             onInsertTemplate={(template) => commit(insertSavedBlock(doc, template.block))}
+            onUpdateTemplate={(id, block) =>
+              setTemplates((current) => current.map((item) => (item.id === id ? { ...item, block } : item)))
+            }
             onDeleteTemplate={(id) => setTemplates((current) => current.filter((item) => item.id !== id))}
           />
         ) : null}

@@ -4,11 +4,13 @@ import type {
   Document,
   DragKind,
   EntryBlock,
+  HeaderBlock,
   LineBlock,
   PageRegion,
   ParagraphBlock,
   SectionBlock,
   SectionChild,
+  SignatureMark,
 } from './types'
 
 export function createBlankDocument(): Document {
@@ -155,6 +157,26 @@ export function updateHeader(
   return { ...doc, header }
 }
 
+export function setSectionMark(doc: Document, sectionId: string, mark: SignatureMark | null): Document {
+  return mapSection(doc, sectionId, (section) => {
+    if (mark === null) {
+      if (!section.mark) return section
+      const next = { ...section }
+      delete next.mark
+      return next
+    }
+    if (
+      section.mark?.kind === mark.kind &&
+      section.mark.src === mark.src &&
+      section.mark.x === mark.x &&
+      section.mark.y === mark.y
+    ) {
+      return section
+    }
+    return { ...section, mark }
+  })
+}
+
 export function updateSectionTitle(doc: Document, sectionId: string, title: string): Document {
   return mapSection(doc, sectionId, (section) =>
     section.title === title ? section : { ...section, title },
@@ -252,7 +274,8 @@ export function updateBullet(doc: Document, bulletId: string, text: string): Doc
   })
 }
 
-export function findBlock(doc: Document, id: string): SectionBlock | SectionChild | null {
+export function findBlock(doc: Document, id: string): HeaderBlock | SectionBlock | SectionChild | null {
+  if (doc.header.id === id) return doc.header
   for (const section of doc.sections) {
     if (section.id === id) return section
     const child = section.children.find((item) => item.id === id)
@@ -263,9 +286,12 @@ export function findBlock(doc: Document, id: string): SectionBlock | SectionChil
 
 export function insertSavedBlock(
   doc: Document,
-  block: SectionBlock | SectionChild,
+  block: HeaderBlock | SectionBlock | SectionChild,
   sectionId?: string,
 ): Document {
+  if (block.type === 'header') {
+    return updateHeader(doc, { name: block.name, contact: block.contact, links: block.links })
+  }
   if (block.type === 'section') {
     return { ...doc, sections: [...doc.sections, cloneSection(block)] }
   }
@@ -288,12 +314,12 @@ export function insertSavedBlock(
   }))
 }
 
-export function addSection(doc: Document): Document {
+export function addSection(doc: Document, region: PageRegion = 'body'): Document {
   const section: SectionBlock = {
     id: uid('section'),
     type: 'section',
     title: 'New section:',
-    region: 'body',
+    region,
     children: [blankChild('paragraph')],
   }
   return { ...doc, sections: [...doc.sections, section] }
@@ -515,6 +541,10 @@ function shapePromptSection(section: SectionBlock, prompts: SectionPrompts): Sec
     if (child.lead || child.rest || child.bullets.length !== 1 || child.bullets[0]?.text) return section
     const bullets = (prompts.bullets ?? []).map(() => ({ id: uid('bullet'), text: '' }))
     return { ...section, children: [{ ...child, bullets }] }
+  }
+  if (prompts.kind === 'signature' && child.type === 'paragraph' && !child.text) {
+    const count = Math.max(prompts.paragraphs?.length ?? 1, 1)
+    return { ...section, children: Array.from({ length: count }, () => blankChild('paragraph')) }
   }
   return section
 }

@@ -25,6 +25,9 @@ const section: SectionBlock = {
 describe('block templates', () => {
   it('names a template from the block text', () => {
     expect(defaultTemplateName(section)).toBe('Skills:')
+    expect(
+      defaultTemplateName({ id: 'header', type: 'header', name: '', contact: 'Seattle | WA', links: '' }),
+    ).toBe('Seattle | WA')
     expect(defaultTemplateName({ id: 'p', type: 'paragraph', text: '' })).toBe('Paragraph')
     const long = 'A'.repeat(60)
     expect(defaultTemplateName({ id: 'p', type: 'paragraph', text: long })).toBe(`${'A'.repeat(48)}…`)
@@ -40,6 +43,20 @@ describe('block templates', () => {
     expect(line.chips?.map((chip) => chip.text)).toEqual(['Alpha', 'Beta'])
     expect(line.chips?.[0]?.id).not.toBe('chip-alpha')
     expect(section.children[0]?.id).toBe('line-languages')
+  })
+
+  it('pastes a copied header onto the open draft', () => {
+    const next = insertSavedBlock(createBlankDocument(), {
+      id: 'header-copy',
+      type: 'header',
+      name: 'Ada Lovelace',
+      contact: 'Seattle | WA',
+      links: 'https://example.com',
+    })
+    expect(next.header.id).toBe('header')
+    expect(next.header.name).toBe('Ada Lovelace')
+    expect(next.header.contact).toBe('Seattle | WA')
+    expect(next.header.links).toBe('https://example.com')
   })
 
   it('inserts a block into the last section, or starts a section when the document is empty', () => {

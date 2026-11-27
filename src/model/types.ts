@@ -44,12 +44,20 @@ export type EntryBlock = {
 
 export type SectionChild = ParagraphBlock | LineBlock | EntryBlock
 
+export type SignatureMark = {
+  kind: 'photo' | 'signature'
+  src: string
+  x?: number
+  y?: number
+}
+
 export type SectionBlock = {
   id: string
   type: 'section'
   title: string
   children: SectionChild[]
   region?: PageRegion
+  mark?: SignatureMark
 }
 
 export type Document = {

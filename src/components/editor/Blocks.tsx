@@ -4,7 +4,7 @@ import type { DraggableAttributes, DraggableSyntheticListeners } from '@dnd-kit/
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { CSSProperties, ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import {
   addBullet,
   addChip,
@@ -23,8 +23,10 @@ import {
   updateSectionTitle,
 } from '../../model/document'
 import type { ChipBlock, Document, DragKind, EntryBlock, LineBlock, PageRegion, ParagraphBlock, SectionBlock, SectionChild } from '../../model/types'
+import { joinPipe, replacePipe, splitPipe } from '../../model/pipe'
 import { promptsForTitle, type SectionPrompts } from '../../template/prompts'
 import { EditableText } from './EditableText'
+import { SignatureMarkEditor } from './SignatureMark'
 
 type Change = (doc: Document) => void
 
@@ -34,16 +36,29 @@ type DragHandle = {
   setActivatorNodeRef: (element: HTMLElement | null) => void
 }
 
-export function HeaderView({ doc, onChange }: { doc: Document; onChange: Change }) {
+export function HeaderView({
+  doc,
+  onChange,
+  onSaveTemplate,
+}: {
+  doc: Document
+  onChange: Change
+  onSaveTemplate: (blockId: string) => void
+}) {
   const { header } = doc
   return (
     <header className="header block prompt">
-      <PlaceSelect
-        label="header"
-        blockId={header.id}
-        value={pageRegion(header, 'header')}
-        onChange={(region) => onChange(setPageRegion(doc, header.id, region))}
-      />
+      <div className="tools">
+        <PlaceSelect
+          label="header"
+          blockId={header.id}
+          value={pageRegion(header, 'header')}
+          onChange={(region) => onChange(setPageRegion(doc, header.id, region))}
+        />
+        <ToolButton label="Copy header" title="Copy this bubble to the library" testId={`save-template-${header.id}`} wide onClick={() => onSaveTemplate(header.id)}>
+          Copy
+        </ToolButton>
+      </div>
       <EditableText
         label="Title"
         placeholder="Name"
@@ -54,14 +69,14 @@ export function HeaderView({ doc, onChange }: { doc: Document; onChange: Change 
       />
       <PipeLine
         label="Contact"
-        placeholder="City | email | phone"
+        placeholder="City, State | Phone | Email"
         value={header.contact}
         emphasize={(part) => !isLink(part)}
         onChange={(contact) => onChange(updateHeader(doc, { contact }))}
       />
       <PipeLine
-        label="Links"
-        placeholder="https://"
+        label="URL"
+        placeholder="LinkedIn | URL"
         value={header.links}
         emphasize={() => false}
         link
@@ -151,10 +166,11 @@ export function SectionView({
       {prompts?.hint ? <p className="section-hint">{prompts.hint}</p> : null}
       <div ref={body.setNodeRef} className="section-body">
         <SortableContext items={section.children.map((child) => child.id)} strategy={verticalListSortingStrategy}>
-          {section.children.map((child) => (
+          {(prompts?.kind === 'signature' ? section.children.slice(0, 1) : section.children).map((child, index) => (
             <ChildView
               key={child.id}
               child={child}
+              promptIndex={index}
               sectionId={section.id}
               prompts={prompts}
               doc={doc}
@@ -162,6 +178,21 @@ export function SectionView({
               onSaveTemplate={onSaveTemplate}
             />
           ))}
+          {prompts?.kind === 'signature' ? <SignatureMarkEditor section={section} doc={doc} onChange={onChange} /> : null}
+          {prompts?.kind === 'signature'
+            ? section.children.slice(1).map((child, index) => (
+                <ChildView
+                  key={child.id}
+                  child={child}
+                  promptIndex={index + 1}
+                  sectionId={section.id}
+                  prompts={prompts}
+                  doc={doc}
+                  onChange={onChange}
+                  onSaveTemplate={onSaveTemplate}
+                />
+              ))
+            : null}
         </SortableContext>
       </div>
     </section>
@@ -170,6 +201,7 @@ export function SectionView({
 
 function ChildView({
   child,
+  promptIndex,
   sectionId,
   prompts,
   doc,
@@ -177,6 +209,7 @@ function ChildView({
   onSaveTemplate,
 }: {
   child: SectionChild
+  promptIndex: number
   sectionId: string
   prompts: SectionPrompts | null
   doc: Document
@@ -188,7 +221,7 @@ function ChildView({
       <ParagraphView
         paragraph={child}
         sectionId={sectionId}
-        placeholder={prompts?.paragraph}
+        placeholder={prompts?.paragraphs?.[promptIndex] ?? prompts?.paragraph}
         doc={doc}
         onChange={onChange}
         onSaveTemplate={onSaveTemplate}
@@ -541,8 +574,8 @@ function Tools({
       {place}
       {extra}
       {onSave ? (
-        <ToolButton label={`Save ${label} as template`} testId={`save-template-${blockId}`} wide onClick={onSave}>
-          Save
+        <ToolButton label={`Copy ${label}`} title="Copy this bubble to the library" testId={`save-template-${blockId}`} wide onClick={onSave}>
+          Copy
         </ToolButton>
       ) : null}
       {onDuplicate ? (
@@ -626,29 +659,78 @@ function PipeLine({
   link?: boolean
   placeholder?: string
 }) {
-  const parts = value.split(' | ')
+  const rows = value === '' ? [['']] : value.split('\n').map((row) => row.split(' | '))
+  const rootRef = useRef<HTMLDivElement>(null)
+  const pendingRef = useRef<{ index: number; caret: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const pending = pendingRef.current
+    if (!pending || !rootRef.current) return
+    pendingRef.current = null
+    const field = rootRef.current.querySelectorAll('textarea')[pending.index]
+    if (!(field instanceof HTMLTextAreaElement)) return
+    field.focus()
+    const caret = Math.max(0, Math.min(pending.caret, field.value.length))
+    field.setSelectionRange(caret, caret)
+  }, [value])
+
+  function commit(next: { value: string; focusIndex: number; caret: number }) {
+    pendingRef.current = { index: next.focusIndex, caret: next.caret }
+    onChange(next.value)
+  }
+
   return (
-    <div className="pipe-line">
-      {parts.map((part, index) => (
-        <span className="pipe-part" key={`${label}-${index}`}>
-          {index > 0 ? <span className="pipe-sep"> | </span> : null}
-          <EditableText
-            label={`${label} ${index + 1}`}
-            placeholder={index === 0 && parts.length === 1 && part === '' ? placeholder : undefined}
-            className={['inline', emphasize(part) ? 'bold' : '', link || isLink(part) ? 'link' : '']
-              .filter(Boolean)
-              .join(' ')}
-            value={part}
-            onChange={(next) => {
-              const copy = parts.slice()
-              copy[index] = next
-              onChange(copy.join(' | '))
-            }}
-          />
-        </span>
+    <div className="pipe-line" ref={rootRef}>
+      {rows.map((row, rowIndex) => (
+        <div className="pipe-row" key={`${label}-row-${rowIndex}`}>
+          {row.map((part, col) => {
+            const index = cellIndex(rows, rowIndex, col)
+            const alone = rows.length === 1 && row.length === 1 && part === ''
+            return (
+              <span className="pipe-part" key={`${label}-${index}`}>
+                <EditableText
+                  label={`${label} ${index + 1}`}
+                  placeholder={alone ? placeholder : part === '' ? 'Add another' : undefined}
+                  className={[emphasize(part) ? 'bold' : '', link || isLink(part) ? 'link' : ''].filter(Boolean).join(' ')}
+                  value={part}
+                  onKeyDown={(event) => {
+                    const caret = event.currentTarget.selectionStart ?? part.length
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commit(splitPipe(value, index, caret, 'below'))
+                      return
+                    }
+                    if (event.key === 'Tab' && !event.shiftKey) {
+                      event.preventDefault()
+                      commit(splitPipe(value, index, caret, 'right'))
+                      return
+                    }
+                    if (event.key === 'Backspace' && caret === 0 && event.currentTarget.selectionEnd === 0) {
+                      const joined = joinPipe(value, index)
+                      if (!joined) return
+                      event.preventDefault()
+                      commit(joined)
+                    }
+                  }}
+                  onChange={(next) => {
+                    const replaced = replacePipe(value, index, next)
+                    if (next.includes('\n')) commit(replaced)
+                    else onChange(replaced.value)
+                  }}
+                />
+              </span>
+            )
+          })}
+        </div>
       ))}
     </div>
   )
+}
+
+function cellIndex(rows: string[][], rowIndex: number, col: number) {
+  let index = col
+  for (let current = 0; current < rowIndex; current += 1) index += rows[current].length
+  return index
 }
 
 function GripIcon() {
